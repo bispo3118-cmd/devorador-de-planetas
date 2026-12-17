@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Devorador de Planetas</title>
+<meta name="description" content="Jogo de navegador em que você controla um planeta, come os menores para crescer e foge dos maiores.">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark}
+html,body{margin:0;height:100%;overflow:hidden;background:#05071a;color:#fff;font-family:'Lilita One',system-ui,sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#tela{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;padding:24px;background:#05071acc}
+h1{font-size:clamp(40px,12vw,80px);margin:0;line-height:1;color:#7fd4ff}
+p{margin:0;font-size:18px}
+button{font:inherit;border:0;color:#fff;touch-action:none;cursor:pointer}
+#go{font-size:28px;background:#ff3b5c;padding:14px 52px;border-radius:40px}
+#setas{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));display:none;grid-template-columns:72px 72px 1fr 72px;align-items:end;grid-auto-rows:60px;gap:6px}
+#setas button{background:#ffffff2e;border-radius:16px;font-size:26px}
+#setas button:active{background:#7fd4ff88}
+#escolha{display:flex;flex-direction:column;align-items:center;gap:12px}
+#escolha[hidden]{display:none}
+#nome{font:inherit;font-size:20px;text-align:center;padding:10px;border-radius:12px;border:2px solid #7fd4ff;background:#10163a;color:#fff;user-select:text;-webkit-user-select:text}
+#op{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+#op button{background:#ffffff22;padding:8px 14px;border-radius:20px;border:2px solid transparent}
+#op button[aria-pressed=true]{border-color:#7fd4ff;background:#7fd4ff44}
+#jogar{font-size:24px;background:#ff3b5c;padding:10px 46px;border-radius:40px}
+#tela{box-sizing:border-box;overflow-y:auto;justify-content:safe center!important;padding-top:20vh!important}
+#tela>*{flex-shrink:0}
+@media(max-height:560px){#tela{gap:8px!important}h1{font-size:30px}p{font-size:14px}#escolha{gap:8px!important}#nome{font-size:16px!important;padding:6px!important}#op button{padding:5px 10px;font-size:14px}#go,#jogar{font-size:18px!important;padding:8px 30px!important}}
+#setas{grid-template-columns:80px 80px 1fr 80px!important;grid-auto-rows:70px!important}
+#setas button{font-size:34px}
+#setas{gap:28px min(38px,9vw)!important}
+#setas [data-d=l],#setas [data-d=r]{grid-row:1/span 2!important}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="setas">
+<button data-d="u" style="grid-area:1/4" aria-label="Cima">▲</button>
+<button data-d="l" style="grid-area:2/1" aria-label="Esquerda">◀</button>
+<button data-d="d" style="grid-area:2/4" aria-label="Baixo">▼</button>
+<button data-d="r" style="grid-area:2/2" aria-label="Direita">▶</button>
+</div>
+<div id="tela"><h1 id="t">Devorador de Planetas</h1><p id="m">Coma os menores. Fuja dos maiores.</p><button id="go">Iniciar</button><div id="escolha" hidden><input id="nome" maxlength="14" placeholder="Seu nome" aria-label="Seu nome"><div id="op"></div><button id="jogar">Jogar</button></div></div>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d'),$=i=>document.getElementById(i);
+let W,H,eu={x:0,y:0,r:16},ps=[],on=false,k={},ant=0;
+function tam(){const d=devicePixelRatio||1;W=innerWidth;H=innerHeight;c.width=W*d;c.height=H*d;x.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',tam);tam();
+const estrelas=Array.from({length:90},()=>[Math.random(),Math.random(),Math.random()*1.6+.4]);
+const cores=[['#ffd9a0','#c4622d'],['#d8d8d8','#666'],['#cdea8a','#4f8a3a'],['#ffb08a','#a3301f'],['#e6c4ff','#6a3fa8'],['#8fb8ff','#2440b0'],['#c8fbff','#3a9fae'],['#ffe9a8','#b98a2e']];
+let meu=-1,nome='';const t0=performance.now();
+[['Terra',-1],['Marte',3],['Júpiter',0],['Netuno',5],['Lua',1]].forEach(([n,i])=>{const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',i==meu);b.onclick=()=>{meu=i;[...$('op').children].forEach(o=>o.setAttribute('aria-pressed',o==b))};$('op').append(b)});
+function chegada(t){
+  const r=Math.min(W/24,H*.045),s=(t-t0)/1000;
+  [1,7,-1,3,0,7,6,5].forEach((n,i)=>{
+    const a=Math.min(1,Math.max(0,(s-i*.35)/.8)),e=1-(1-a)**3;
+    const p={x:W*(i+.5)/8+(1-e)*W,y:H*.11,r:r*(n==0?1.4:i==5?1.15:1),c:cores[n]};
+    planeta(p,n<0);
+    x.fillStyle='#fff';x.textAlign='center';x.font='11px "Lilita One",sans-serif';x.fillText(['Mercúrio','Vênus','Terra','Marte','Júpiter','Saturno','Urano','Netuno'][i],p.x,p.y+r*1.7+(i%2)*13);
+    if(i==5){x.strokeStyle='#e8d29a';x.lineWidth=r*.25;x.beginPath();x.ellipse(p.x,p.y,p.r*1.6,p.r*.45,-.3,0,7);x.stroke()}
+  })
+}
+const zoom=()=>Math.min(1.3,Math.pow(22/eu.r,.8));
+function novo(inicio){
+  const R=Math.hypot(W,H)/2/zoom(),a=Math.random()*7,dist=inicio?130+Math.random()*R:R*1.1+Math.random()*R*.5;
+  const r=eu.r*(Math.random()<.65?.3+Math.random()*.6:1.2+Math.random()*1.3);
+  return{x:eu.x+Math.cos(a)*(dist+r),y:eu.y+Math.sin(a)*(dist+r),r,
+    vx:(Math.random()-.5)*50,vy:(Math.random()-.5)*50,c:cores[Math.random()*cores.length|0]}
+}
+const terras=[
+[-168,66,-140,70,-95,72,-62,58,-55,50,-75,38,-81,25,-97,26,-90,16,-78,8,-105,20,-124,40,-135,58,-165,55],
+[-80,9,-60,10,-35,-6,-40,-22,-58,-38,-68,-55,-75,-45,-70,-18,-81,-5],
+[-17,15,-10,35,10,37,32,31,43,12,51,12,40,-5,35,-24,20,-35,12,-18,9,4,-8,5],
+[-10,36,-9,43,-2,48,8,55,5,62,25,71,70,73,140,73,180,66,140,52,122,38,121,25,108,12,104,2,97,16,80,7,72,20,57,25,45,13,35,30,26,40,15,38,5,43],
+[114,-22,130,-12,142,-11,153,-27,146,-39,131,-32,115,-34],
+[-52,60,-44,60,-20,70,-30,83,-60,82,-72,77]];
+function globo(g,p,giro){
+  const rad=Math.PI/180;g.fillStyle='#3f8f45';g.strokeStyle='#c9b272';g.lineWidth=p.r*.02;
+  for(const t of terras){
+    g.beginPath();let vis=0;
+    for(let i=0;i<t.length;i+=2){
+      const lo=(t[i]+giro)*rad,la=t[i+1]*rad;let X=Math.cos(la)*Math.sin(lo),Y=-Math.sin(la);
+      if(Math.cos(lo)<0){const n=Math.hypot(X,Y)||1;X/=n;Y/=n}else vis++;
+      g.lineTo(p.x+X*p.r,p.y+Y*p.r)}
+    if(vis){g.closePath();g.fill();g.stroke()}
+  }
+}
+function bola(g,p,a,b){const d=g.createRadialGradient(p.x-p.r*.4,p.y-p.r*.4,p.r*.1,p.x,p.y,p.r);d.addColorStop(0,a);d.addColorStop(1,b);g.fillStyle=d;g.beginPath();g.arc(p.x,p.y,p.r,0,7);g.fill()}
+const sprites=cores.map((cor,n)=>{
+  const s=document.createElement('canvas');s.width=s.height=256;const g=s.getContext('2d'),p={x:128,y:128,r:128};
+  bola(g,p,cor[0],cor[1]);g.globalCompositeOperation='source-atop';
+  if(n==1||n==3)for(let i=0;i<70;i++){const a=Math.random()*256,b=Math.random()*256,r=3+Math.random()**3*26;
+    g.fillStyle='#0003';g.beginPath();g.arc(a,b,r,0,7);g.fill();g.strokeStyle='#fff3';g.beginPath();g.arc(a,b,r,.3,2.6);g.stroke()}
+  else for(let y=0;y<256;y+=5+Math.random()*14){g.fillStyle=Math.random()<.5?'#fff3':'#5a1e0844';g.beginPath();g.moveTo(0,y);g.bezierCurveTo(80,y+14,170,y-12,256,y+4);g.lineTo(256,y+12);g.bezierCurveTo(170,y-2,80,y+26,0,y+10);g.fill()}
+  const sb=g.createRadialGradient(80,70,40,128,128,135);sb.addColorStop(0,'#0000');sb.addColorStop(1,'#000b');g.fillStyle=sb;g.fillRect(0,0,256,256);
+  return s});
+function planeta(p,terra){
+  if(!terra){x.drawImage(sprites[cores.indexOf(p.c)],p.x-p.r,p.y-p.r,p.r*2,p.r*2);return}
+  x.save();x.shadowColor='#5cc8ff';x.shadowBlur=24;bola(x,p,'#4db8f0','#08347a');x.shadowBlur=0;x.clip();
+  globo(x,p,(ant/150)%360);
+  x.fillStyle='#fff';x.globalAlpha=.8;[[0,-.96,.5,.14],[0,.97,.6,.14]].forEach(([a,b,w,h])=>{x.beginPath();x.ellipse(p.x+a*p.r,p.y+b*p.r,w*p.r,h*p.r,0,0,7);x.fill()});
+  x.globalAlpha=1;const s=x.createRadialGradient(p.x-p.r*.35,p.y-p.r*.35,p.r*.4,p.x,p.y,p.r*1.05);s.addColorStop(0,'#0000');s.addColorStop(1,'#000a');x.fillStyle=s;x.fill();
+  x.restore()
+}
+let sol=null,rastro=[];
+function desenhaSol(){
+  const g=x.createRadialGradient(sol.x,sol.y,sol.r*.2,sol.x,sol.y,sol.r*1.4);
+  [[0,'#fffbe0'],[.45,'#ffd21f'],[.7,'#ff7a00'],[.73,'#ff5a0088'],[1,'#ff3c0000']].forEach(([a,b])=>g.addColorStop(a,b));
+  x.fillStyle=g;x.beginPath();x.arc(sol.x,sol.y,sol.r*(1.4+Math.sin(ant/200)*.03),0,7);x.fill()
+}
+function jato(dt){
+  rastro=rastro.filter(q=>(q.v-=dt*2.2)>0);
+  x.save();x.globalCompositeOperation='lighter';
+  for(const q of rastro){x.globalAlpha=q.v*.5;x.fillStyle=q.v>.7?'#bff6ff':'#1aa8ff';x.beginPath();x.arc(q.x,q.y,q.r*q.v,0,7);x.fill()}
+  x.restore()
+}
+function fim(titulo,msg){on=false;k={};$('t').textContent=titulo;$('m').textContent=msg;$('go').textContent='Jogar de novo';$('tela').style.display='flex';$('setas').style.display='none'}
+$('go').onclick=()=>{$('go').hidden=true;$('go').style.display='none';$('m').textContent='Digite seu nome e escolha seu planeta';$('escolha').hidden=false};
+$('jogar').onclick=()=>{nome=$('nome').value.trim()||'Jogador';$('nome').blur();$('escolha').hidden=true;$('go').style.display='';$('go').hidden=false;sol=null;rastro=[];eu={x:0,y:0,r:16,c:cores[meu]};ps=Array.from({length:55},()=>novo(true));k={};on=true;$('tela').style.display='none';$('setas').style.display='grid'};
+document.querySelectorAll('#setas button').forEach(b=>{
+  b.onpointerdown=e=>{e.preventDefault();k[b.dataset.d]=1};
+  b.onpointerup=b.onpointerleave=b.onpointercancel=()=>k[b.dataset.d]=0;
+  b.oncontextmenu=e=>e.preventDefault()});
+const teclas={ArrowUp:'u',ArrowDown:'d',ArrowLeft:'l',ArrowRight:'r'};
+addEventListener('keydown',e=>{if(teclas[e.key]){k[teclas[e.key]]=1;e.preventDefault()}});
+addEventListener('keyup',e=>{if(teclas[e.key])k[teclas[e.key]]=0});
+function quadro(t){
+  const dt=Math.min(.05,(t-ant)/1000);ant=t;
+  x.fillStyle='#05071a';x.fillRect(0,0,W,H);
+  x.fillStyle='#fff8';estrelas.forEach(([a,b,s])=>x.fillRect(a*W,b*H,s,s));
+  if(on){
+    const v=170/zoom(),dx=(k.r|0)-(k.l|0),dy=(k.d|0)-(k.u|0),n=Math.hypot(dx,dy)||1;
+    eu.x+=dx/n*v*dt;eu.y+=dy/n*v*dt;
+    const longe=Math.hypot(W,H)/zoom()*1.3;
+    if(dx||dy)for(let i=0;i<3;i++)rastro.push({x:eu.x-dx/n*eu.r*.9+(Math.random()-.5)*eu.r*.6,y:eu.y-dy/n*eu.r*.9+(Math.random()-.5)*eu.r*.6,r:eu.r*.45,v:1});
+    if(!sol&&eu.r>=170)sol={x:eu.x,y:eu.y-longe*.6-260,r:260};
+    if(sol){const a=eu.x-sol.x,b=eu.y-sol.y,d=Math.hypot(a,b)||1;
+      sol.x+=a/d*v*.4*dt;sol.y+=b/d*v*.4*dt;
+      if(eu.r>sol.r){if(d<eu.r)fim('Você venceu!',nome+' engoliu o Sol.')}
+      else if(d<sol.r+eu.r*.3)fim('O Sol venceu','Cresça mais antes de encostar nele.')}
+    for(let i=0;i<ps.length;i++){
+      const p=ps[i];p.x+=p.vx*dt/zoom();p.y+=p.vy*dt/zoom();
+      const d=Math.hypot(p.x-eu.x,p.y-eu.y);
+      if(p.r<eu.r){if(d<eu.r+p.r*.3){eu.r=Math.sqrt(eu.r*eu.r+p.r*p.r*.35);ps[i]=novo()}else if(d>longe)ps[i]=novo()}
+      else if(d<p.r+eu.r*.3){fim('Você foi engolido','Um planeta maior te pegou.');break}
+      else if(d>longe+p.r)ps[i]=novo()
+    }
+  }
+  if(on){
+    x.save();x.translate(W/2,H*.43);x.scale(zoom(),zoom());x.translate(-eu.x,-eu.y);
+    ps.forEach(p=>{planeta(p);x.fillStyle='#fff';x.textAlign='center';x.font=13/zoom()+'px "Lilita One",sans-serif';x.fillText(['Júpiter','Mercúrio','Kepler','Marte','Plutão','Netuno','Urano','Vênus'][cores.indexOf(p.c)],p.x,p.y+p.r+14/zoom())});if(sol){desenhaSol();x.fillStyle='#7a2a00';x.font='60px "Lilita One",sans-serif';x.textAlign='center';x.fillText('Sol',sol.x,sol.y)}jato(dt);planeta(eu,meu<0);x.fillStyle='#fff';x.textAlign='center';x.font=15/zoom()+'px "Lilita One",sans-serif';x.fillText(nome,eu.x,eu.y-eu.r-8/zoom());x.restore();
+    const q=Math.min(1,(eu.r-16)/245);
+    if(sol){x.fillStyle='#ffd21f';x.font='20px "Lilita One",sans-serif';x.textAlign='center';x.fillText(eu.r>sol.r?'Agora engula o Sol!':'Chefão: o Sol. Cresça até 100%',W/2,66)}
+    x.fillStyle='#fff3';x.fillRect(W*.15,10,W*.7,8);
+    x.fillStyle='#35e0ff';x.fillRect(W*.15,10,W*.7*q,8);
+    x.fillStyle='#fff';x.font='18px "Lilita One",sans-serif';x.textAlign='center';x.fillText(Math.floor(q*100)+'%',W/2,38);
+  }else chegada(t);
+  requestAnimationFrame(quadro)
+}
+requestAnimationFrame(quadro);
+</script></body></html>
